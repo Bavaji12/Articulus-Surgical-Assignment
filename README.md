@@ -1,4 +1,6 @@
-﻿# Circle Rasterization and Best-Fit Circle
+#Live Link:https://bavaji12.github.io/Articulus-Surgical-Assignment/
+
+ # Circle Rasterization and Best-Fit Circle
 
 This Visual Studio 2013 solution contains two independent OpenGL/GLUT applications. Both use the provided Canvas framework and bundled 32-bit GLUT dependency.
 
