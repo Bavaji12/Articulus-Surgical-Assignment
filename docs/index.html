@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Circle Rasterization and Best-Fit Circle</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      background: #08111f;
+      color: #edf4ff;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(circle at top, #17253b 0, #08111f 55%); }
+    main { width: min(1100px, calc(100% - 32px)); margin: 0 auto; padding: 28px 0 40px; }
+    header { display: flex; align-items: end; justify-content: space-between; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: clamp(28px, 4vw, 42px); }
+    header p { margin: 0 0 5px; color: #9fb1ca; }
+    nav { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab { border: 1px solid #31415a; background: #111d2e; color: #bdcada; border-radius: 10px 10px 0 0; padding: 12px 16px; cursor: pointer; }
+    .tab.active { background: #f5f8ff; color: #101827; border-color: #f5f8ff; }
+    .panel { display: none; grid-template-columns: minmax(300px, 560px) 260px; gap: 24px; align-items: start; background: rgba(15, 27, 46, .92); border: 1px solid #253651; border-radius: 0 16px 16px 16px; padding: 20px; }
+    .panel.active { display: grid; }
+    .canvas-wrap { width: 100%; max-width: 560px; aspect-ratio: 1; }
+    canvas { width: 100%; height: 100%; background: #ffffff; border-radius: 10px; cursor: crosshair; touch-action: none; }
+    aside { padding: 10px 4px; }
+    aside h2 { margin: 4px 0 10px; }
+    aside p { color: #abb9cf; line-height: 1.5; }
+    .stats { display: flex; justify-content: space-between; align-items: center; border: 1px solid #2a3d58; background: #101d30; border-radius: 10px; padding: 12px; margin: 18px 0; }
+    .stats strong { color: #78a9ff; font-size: 22px; }
+    button { border: 0; border-radius: 8px; background: #2f69ca; color: white; font-weight: 700; padding: 11px 14px; cursor: pointer; }
+    button:hover { background: #3b78df; }
+    button.secondary { background: #26364d; }
+    .actions { display: flex; gap: 8px; }
+    .message { min-height: 48px; color: #cbd7e8; }
+    @media (max-width: 820px) {
+      header { display: block; }
+      header p { margin-top: 8px; }
+      .panel, .panel.active { grid-template-columns: 1fr; }
+      aside { padding: 4px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Circle Algorithms</h1>
+      <p>Interactive browser demo for a 20 × 20 grid</p>
+    </header>
+    <nav aria-label="Problems">
+      <button class="tab active" data-tab="raster">Problem 1: Rasterization</button>
+      <button class="tab" data-tab="fit">Problem 2: Best-Fit Circle</button>
+    </nav>
+
+    <section id="raster" class="panel active">
+      <div class="canvas-wrap">
+        <canvas id="rasterCanvas" width="560" height="560" aria-label="Circle rasterization canvas"></canvas>
+      </div>
+      <aside>
+        <h2>Rasterization</h2>
+        <p>Press and drag across the grid to draw a circle.</p>
+        <div class="stats">
+          <span>Highlighted points</span>
+          <strong id="rasterCount">0</strong>
+        </div>
+        <button id="clearRaster">Clear</button>
+      </aside>
+    </section>
+
+    <section id="fit" class="panel">
+      <div class="canvas-wrap">
+        <canvas id="fitCanvas" width="560" height="560" aria-label="Best-fit circle canvas"></canvas>
+      </div>
+      <aside>
+        <h2>Best-Fit Circle</h2>
+        <p>Click grid points to select them, then fit a circle.</p>
+        <div class="stats">
+          <span>Selected points</span>
+          <strong id="selectedCount">0</strong>
+        </div>
+        <div class="actions">
+          <button id="fitCircle">Fit Circle</button>
+          <button id="clearFit" class="secondary">Clear</button>
+        </div>
+        <p id="fitMessage" class="message">Select at least three distinct points.</p>
+      </aside>
+    </section>
+  </main>
+  <script>
+    const DIMENSION = 20;
+    const PI = Math.PI;
+
+    document.querySelectorAll(".tab").forEach(tab => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach(item => item.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach(item => item.classList.remove("active"));
+        tab.classList.add("active");
+        document.getElementById(tab.dataset.tab).classList.add("active");
+      });
+    });
+
+    function gridTransform(canvas) {
+      const shorter = Math.min(canvas.width, canvas.height);
+      const span = shorter * 0.91;
+      const spacing = span / (DIMENSION - 1);
+      return {
+        spacing,
+        left: (canvas.width - spacing * (DIMENSION - 1)) / 2,
+        top: (canvas.height - spacing * (DIMENSION - 1)) / 2
+      };
+    }
+
+    function canvasPoint(canvas, column, row) {
+      const transform = gridTransform(canvas);
+      return {
+        x: transform.left + column * transform.spacing,
+        y: transform.top + row * transform.spacing
+      };
+    }
+
+    function gridPoint(canvas, x, y) {
+      const transform = gridTransform(canvas);
+      return {
+        column: (x - transform.left) / transform.spacing,
+        row: (y - transform.top) / transform.spacing
+      };
+    }
+
+    function drawGrid(ctx, canvas, selected = new Set(), highlighted = new Set()) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      for (let row = 0; row < DIMENSION; row++) {
+        for (let column = 0; column < DIMENSION; column++) {
+          const point = canvasPoint(canvas, column, row);
+          const index = row * DIMENSION + column;
+          ctx.beginPath();
+          ctx.fillStyle = highlighted.has(index) ? "#1455dc" : selected.has(index) ? "#1455dc" : "#929292";
+          ctx.arc(point.x, point.y, highlighted.has(index) || selected.has(index) ? 4.5 : 2.5, 0, PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function getCanvasPosition(canvas, event) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (event.clientX - rect.left) * canvas.width / rect.width,
+        y: (event.clientY - rect.top) * canvas.height / rect.height
+      };
+    }
+
+    function midpointCircle(centerColumn, centerRow, radius) {
+      const result = new Set();
+      let x = 0;
+      let y = radius;
+      let decision = 1 - y;
+      const add = (column, row) => {
+        if (column >= 0 && column < DIMENSION && row >= 0 && row < DIMENSION) {
+          result.add(row * DIMENSION + column);
+        }
+      };
+      while (x <= y) {
+        add(centerColumn + x, centerRow + y);
+        add(centerColumn + y, centerRow + x);
+        add(centerColumn - y, centerRow + x);
+        add(centerColumn - x, centerRow + y);
+        add(centerColumn - x, centerRow - y);
+        add(centerColumn - y, centerRow - x);
+        add(centerColumn + y, centerRow - x);
+        add(centerColumn + x, centerRow - y);
+        x++;
+        if (decision < 0) decision += 2 * x + 1;
+        else { y--; decision += 2 * (x - y) + 1; }
+      }
+      return result;
+    }
+
+    function rasterizeCircle(center, radius) {
+      const roundedColumn = Math.floor(center.column + 0.5);
+      const roundedRow = Math.floor(center.row + 0.5);
+      const roundedRadius = Math.floor(radius + 0.5);
+      const integerCircle =
+        Math.abs(center.column - roundedColumn) < 1e-9 &&
+        Math.abs(center.row - roundedRow) < 1e-9 &&
+        Math.abs(radius - roundedRadius) < 1e-9 &&
+        roundedRadius <= 400;
+      if (integerCircle) return midpointCircle(roundedColumn, roundedRow, roundedRadius);
+
+      const sectorCount = Math.max(12, Math.min(720, Math.ceil(2 * PI * radius / 1.25)));
+      const bestIndex = new Array(sectorCount).fill(-1);
+      const bestError = new Array(sectorCount).fill(Infinity);
+      for (let row = 0; row < DIMENSION; row++) {
+        for (let column = 0; column < DIMENSION; column++) {
+          const dx = column - center.column;
+          const dy = row - center.row;
+          const distance = Math.sqrt(dx * dx + dy * dy);
+          const error = Math.abs(distance - radius);
+          let angle = Math.atan2(dy, dx);
+          if (angle < 0) angle += 2 * PI;
+          const sector = Math.min(sectorCount - 1, Math.floor(angle * sectorCount / (2 * PI)));
+          if (error <= 0.75 && error < bestError[sector]) {
+            bestError[sector] = error;
+            bestIndex[sector] = row * DIMENSION + column;
+          }
+        }
+      }
+      const result = new Set(bestIndex.filter(index => index >= 0));
+      if (result.size) return result;
+
+      let nearest = 0;
+      let nearestError = Infinity;
+      for (let row = 0; row < DIMENSION; row++) {
+        for (let column = 0; column < DIMENSION; column++) {
+          const dx = column - center.column;
+          const dy = row - center.row;
+          const error = Math.abs(Math.sqrt(dx * dx + dy * dy) - radius);
+          if (error < nearestError) {
+            nearestError = error;
+            nearest = row * DIMENSION + column;
+          }
+        }
+      }
+      return new Set([nearest]);
+    }
+
+    const rasterCanvas = document.getElementById("rasterCanvas");
+    const rasterCtx = rasterCanvas.getContext("2d");
+    let rasterCenter = null;
+    let rasterRadius = 0;
+    let draggingRaster = false;
+    let rasterPoints = new Set();
+
+    function redrawRaster() {
+      drawGrid(rasterCtx, rasterCanvas, new Set(), rasterPoints);
+      if (rasterCenter) {
+        const point = canvasPoint(rasterCanvas, rasterCenter.column, rasterCenter.row);
+        const radius = rasterRadius * gridTransform(rasterCanvas).spacing;
+        rasterCtx.beginPath();
+        rasterCtx.strokeStyle = "#1455dc";
+        rasterCtx.lineWidth = 2;
+        rasterCtx.arc(point.x, point.y, radius, 0, PI * 2);
+        rasterCtx.stroke();
+      }
+    }
+
+    rasterCanvas.addEventListener("pointerdown", event => {
+      const position = getCanvasPosition(rasterCanvas, event);
+      rasterCenter = gridPoint(rasterCanvas, position.x, position.y);
+      rasterRadius = 0;
+      rasterPoints.clear();
+      draggingRaster = true;
+      rasterCanvas.setPointerCapture(event.pointerId);
+      redrawRaster();
+    });
+    rasterCanvas.addEventListener("pointermove", event => {
+      if (!draggingRaster) return;
+      const position = getCanvasPosition(rasterCanvas, event);
+      const point = gridPoint(rasterCanvas, position.x, position.y);
+      const dx = point.column - rasterCenter.column;
+      const dy = point.row - rasterCenter.row;
+      rasterRadius = Math.sqrt(dx * dx + dy * dy);
+      redrawRaster();
+    });
+    rasterCanvas.addEventListener("pointerup", event => {
+      if (!draggingRaster) return;
+      const position = getCanvasPosition(rasterCanvas, event);
+      const point = gridPoint(rasterCanvas, position.x, position.y);
+      const dx = point.column - rasterCenter.column;
+      const dy = point.row - rasterCenter.row;
+      rasterRadius = Math.sqrt(dx * dx + dy * dy);
+      draggingRaster = false;
+      rasterPoints = rasterizeCircle(rasterCenter, rasterRadius);
+      document.getElementById("rasterCount").textContent = rasterPoints.size;
+      redrawRaster();
+    });
+    document.getElementById("clearRaster").addEventListener("click", () => {
+      rasterCenter = null;
+      rasterRadius = 0;
+      rasterPoints.clear();
+      document.getElementById("rasterCount").textContent = "0";
+      redrawRaster();
+    });
+    redrawRaster();
+
+    const fitCanvas = document.getElementById("fitCanvas");
+    const fitCtx = fitCanvas.getContext("2d");
+    const selected = new Set();
+    let fittedCircle = null;
+
+    function redrawFit() {
+      drawGrid(fitCtx, fitCanvas, selected);
+      if (fittedCircle) {
+        const point = canvasPoint(fitCanvas, fittedCircle.centerColumn, fittedCircle.centerRow);
+        fitCtx.beginPath();
+        fitCtx.strokeStyle = "#1e9650";
+        fitCtx.lineWidth = 2.5;
+        fitCtx.arc(point.x, point.y, fittedCircle.radius * gridTransform(fitCanvas).spacing, 0, PI * 2);
+        fitCtx.stroke();
+      }
+    }
+
+    fitCanvas.addEventListener("pointerdown", event => {
+      const position = getCanvasPosition(fitCanvas, event);
+      const click = gridPoint(fitCanvas, position.x, position.y);
+      let nearestIndex = -1;
+      let nearestDistance = 0.45 * 0.45;
+      for (let row = 0; row < DIMENSION; row++) {
+        for (let column = 0; column < DIMENSION; column++) {
+          const dx = column - click.column;
+          const dy = row - click.row;
+          const distance = dx * dx + dy * dy;
+          if (distance <= nearestDistance) {
+            nearestDistance = distance;
+            nearestIndex = row * DIMENSION + column;
+          }
+        }
+      }
+      if (nearestIndex >= 0) {
+        if (selected.has(nearestIndex)) selected.delete(nearestIndex);
+        else selected.add(nearestIndex);
+        fittedCircle = null;
+        document.getElementById("selectedCount").textContent = selected.size;
+        document.getElementById("fitMessage").textContent = "Select at least three distinct points.";
+        redrawFit();
+      }
+    });
+
+    function solve3(matrix) {
+      for (let column = 0; column < 3; column++) {
+        let pivot = column;
+        for (let row = column + 1; row < 3; row++) {
+          if (Math.abs(matrix[row][column]) > Math.abs(matrix[pivot][column])) pivot = row;
+        }
+        if (Math.abs(matrix[pivot][column]) < 1e-10) return null;
+        if (pivot !== column) [matrix[column], matrix[pivot]] = [matrix[pivot], matrix[column]];
+        for (let row = column + 1; row < 3; row++) {
+          const factor = matrix[row][column] / matrix[column][column];
+          for (let entry = column; entry < 4; entry++) matrix[row][entry] -= factor * matrix[column][entry];
+        }
+      }
+      const solution = [0, 0, 0];
+      for (let row = 2; row >= 0; row--) {
+        let value = matrix[row][3];
+        for (let column = row + 1; column < 3; column++) value -= matrix[row][column] * solution[column];
+        solution[row] = value / matrix[row][row];
+      }
+      return solution;
+    }
+
+    function fitCircle(points) {
+      if (points.length < 3) return null;
+      const meanX = points.reduce((sum, point) => sum + point.x, 0) / points.length;
+      const meanY = points.reduce((sum, point) => sum + point.y, 0) / points.length;
+      let scale = 0;
+      points.forEach(point => {
+        scale = Math.max(scale, Math.abs(point.x - meanX), Math.abs(point.y - meanY));
+      });
+      if (scale < 1e-12) return null;
+      const normal = Array.from({length: 3}, () => [0, 0, 0, 0]);
+      points.forEach(point => {
+        const x = (point.x - meanX) / scale;
+        const y = (point.y - meanY) / scale;
+        const squared = x * x + y * y;
+        const row = [x, y, 1];
+        for (let rowIndex = 0; rowIndex < 3; rowIndex++) {
+          for (let columnIndex = 0; columnIndex < 3; columnIndex++) {
+            normal[rowIndex][columnIndex] += row[rowIndex] * row[columnIndex];
+          }
+          normal[rowIndex][3] += row[rowIndex] * -squared;
+        }
+      });
+      const coefficients = solve3(normal);
+      if (!coefficients) return null;
+      const centerColumnNormalized = -coefficients[0] / 2;
+      const centerRowNormalized = -coefficients[1] / 2;
+      let radiusSquared = (coefficients[0] * coefficients[0] + coefficients[1] * coefficients[1]) / 4 - coefficients[2];
+      if (radiusSquared < 0) return null;
+      return {
+        centerColumn: meanX + centerColumnNormalized * scale,
+        centerRow: meanY + centerRowNormalized * scale,
+        radius: Math.sqrt(radiusSquared) * scale
+      };
+    }
+
+    document.getElementById("fitCircle").addEventListener("click", () => {
+      const points = [...selected].map(index => ({
+        x: index % DIMENSION,
+        y: Math.floor(index / DIMENSION)
+      }));
+      fittedCircle = fitCircle(points);
+      const message = document.getElementById("fitMessage");
+      if (fittedCircle) {
+        message.textContent = `Fit succeeded: center (${fittedCircle.centerColumn.toFixed(2)}, ${fittedCircle.centerRow.toFixed(2)}), radius ${fittedCircle.radius.toFixed(2)} grid units.`;
+      } else {
+        message.textContent = points.length < 3
+          ? "Select at least three distinct points."
+          : "Points are collinear or do not produce a valid circle.";
+      }
+      redrawFit();
+    });
+
+    document.getElementById("clearFit").addEventListener("click", () => {
+      selected.clear();
+      fittedCircle = null;
+      document.getElementById("selectedCount").textContent = "0";
+      document.getElementById("fitMessage").textContent = "Select at least three distinct points.";
+      redrawFit();
+    });
+    redrawFit();
+  </script>
+</body>
+</html>
