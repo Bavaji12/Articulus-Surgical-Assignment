@@ -1,4 +1,4 @@
-# Circle Rasterization and Best-Fit Circle
+﻿# Circle Rasterization and Best-Fit Circle
 
 This Visual Studio 2013 solution contains two independent OpenGL/GLUT applications. Both use the provided Canvas framework and bundled 32-bit GLUT dependency.
 
@@ -95,3 +95,4 @@ The harness includes the midpoint-circle radius-5 regression (28 unique points),
 - The applications require the VS2013 `v120` Win32 toolchain; a 64-bit GLUT build is not compatible with the supplied dependencies.
 - The graphics applications have not been built or interactively tested in an environment without MSBuild/C++ compiler.
 - Optional best-fit ellipse extra credit is not implemented.
+

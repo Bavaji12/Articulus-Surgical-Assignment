@@ -1,4 +1,4 @@
-# Testing report
+﻿# Testing report
 
 No test is marked as a successful C++ application or algorithm test unless that executable was actually run.
 
@@ -19,3 +19,4 @@ No test is marked as a successful C++ application or algorithm test unless that 
 ## Required local verification
 
 Use the build commands in `README.md` from a VS2013 Developer Command Prompt. Then run both executables and the standalone `AlgorithmTests.exe` harness. The GUI interactions and the C++ algorithm harness remain unverified until run with a compatible compiler and Windows graphics environment.
+
