@@ -1,0 +1,73 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Build Problem 1 (Win32 Debug)",
+            "type": "shell",
+            "command": "msbuild.exe",
+            "args": [
+                "${workspaceFolder}\\Assignment.sln",
+                "/m",
+                "/t:Assignment:Build",
+                "/p:Configuration=Debug",
+                "/p:Platform=Win32"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": "$msCompile",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            }
+        },
+        {
+            "label": "Build Problem 1 (Win32 Release)",
+            "type": "shell",
+            "command": "msbuild.exe",
+            "args": [
+                "${workspaceFolder}\\Assignment.sln",
+                "/m",
+                "/t:Assignment:Build",
+                "/p:Configuration=Release",
+                "/p:Platform=Win32"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "Build Problem 2 (Win32 Debug)",
+            "type": "shell",
+            "command": "msbuild.exe",
+            "args": [
+                "${workspaceFolder}\\Assignment.sln",
+                "/m",
+                "/t:Assignment2:Build",
+                "/p:Configuration=Debug",
+                "/p:Platform=Win32"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "Build Both Problems (Win32 Debug)",
+            "type": "shell",
+            "command": "msbuild.exe",
+            "args": [
+                "${workspaceFolder}\\Assignment.sln",
+                "/m",
+                "/t:Build",
+                "/p:Configuration=Debug",
+                "/p:Platform=Win32"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": "$msCompile"
+        }
+    ]
+}

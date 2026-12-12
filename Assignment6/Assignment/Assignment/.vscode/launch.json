@@ -1,0 +1,35 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Launch Problem 1 (Win32 Debug)",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}\\Debug\\Assignment.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}\\Assignment",
+            "environment": [
+                {
+                    "name": "PATH",
+                    "value": "${workspaceFolder}\\Assignment;${env:PATH}"
+                }
+            ],
+            "preLaunchTask": "Build Problem 1 (Win32 Debug)"
+        },
+        {
+            "name": "Launch Problem 2 (Win32 Debug)",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}\\Debug\\Assignment2.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}\\Assignment",
+            "environment": [
+                {
+                    "name": "PATH",
+                    "value": "${workspaceFolder}\\Assignment;${env:PATH}"
+                }
+            ],
+            "preLaunchTask": "Build Problem 2 (Win32 Debug)"
+        }
+    ]
+}
